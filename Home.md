@@ -1,25 +1,75 @@
-Welcome to the spring-rest-2-ts wiki!
+# Spring rest2ts generator 
+spring-rest2ts-generator generates TypeScript code based on Spring MVC REST controllers and data model for HTTP requests and responses.
+ 
+spring-rest2ts-generator started from Spring MVC but we noticed that it is easy to support also JAX-RS annotations and such support
+has been added in version 1.2.4
 
-# Spring REST to Typescript generator 
-spring-rest2ts-generator generates TypeScript code based on Spring MVC REST controllers and data model for HTTP requests and responses. 
+In version 1.2.4 we also added support for [angular2-jsonapi](https://github.com/ghidoz/angular2-jsonapi) which is a lightweight Angular2+ adapter for JSON API 
+ 
+ 
+# Features
+From model classes there are generated TypeScript interfaces and from REST controllers full working Angular services based on Observable API
+or plain JavaScript services based on Promises API. The main idea is that Spring annotations describing REST endpoints have enough information 
+to compose HTTP request and call REST endpoints so TypeScript code could be automatically generated. Code created by typescript generator reduces the amount 
+of handwritten code on the frontend and gives type-safe API to the backend, changes in URL path are hidden, in case of REST endpoint refactoring, 
+generated code will reflect these changes which will avoid compile-time error in the web app which reduces time on testing
 
+### Supported features:
+   + Java Beans convention for data model mapping
+   + FasterXML/Jackson annotations for data model mapping
+   + Custom type Mappings
+   + Java collections mapped into TS arrays     
+   + Java Map mapped into TS object
+   + Java packages to module conversion
+   + Java enums mapped as TS enums or union types   
+   + Inheritance mapping    
+   + Name mappings
+   + Imports between generated TS modules 
+   + Spring REST annotations based on which TS services are generated
+   + TS services for Angular framework
+   + TS services for ReactJS framework   
+   + Java class filtering for TS code generation
+   + Java generic types mapped to TS generics : since ver 1.2.2    
+   + Java interfaces implemented by model classes which contains getters and setter are mapped to TS interfaces to have common types to diffrent TS model classes : since ver 1.2.2    
+   + spring data support (Pageable & Page types) : since ver 1.2.2
+   + JAX-RS annotation support : since ver 1.2.4
+   + model converter which generates TypeScript classes aligned with angular2-jsonapi library       
+   
 ## Installation 
 To add a dependency on spring-rest2ts-generator using Maven, use the following:
 ```xml
 <dependency>
     <groupId>com.blue-veery</groupId>
     <artifactId>spring-rest2ts-generator</artifactId>
-    <version>1.2.1</version>
+    <version>1.2.4</version>
 </dependency>
 <dependency>
-  <groupId>com.blue-veery</groupId>
-  <artifactId>spring-rest2ts-spring</artifactId>
-  <version>1.2.1</version>
+    <groupId>com.blue-veery</groupId>
+    <artifactId>spring-rest2ts-spring</artifactId>
+    <version>1.2.4</version>
 </dependency>
 <dependency>
-  <groupId>com.blue-veery</groupId>
-  <artifactId>spring-rest2ts-jackson</artifactId>
-  <version>1.2.1</version>
+    <groupId>com.blue-veery</groupId>
+    <artifactId>spring-rest2ts-spring-data</artifactId>
+    <version>1.2.4</version>
+    <!-- only if spring data is used-->
+</dependency>
+<dependency>
+    <groupId>com.blue-veery</groupId>
+    <artifactId>spring-rest2ts-jackson</artifactId>
+    <version>1.2.4</version>
+</dependency>
+<dependency>
+    <groupId>com.blue-veery</groupId>
+    <artifactId>spring-rest2ts-jax-rs</artifactId>
+    <version>1.2.4</version>
+    <!-- only if JAX-RS is used-->
+</dependency>
+<dependency>
+    <groupId>com.blue-veery</groupId>
+    <artifactId>spring-rest2ts-angular2json-impl</artifactId>
+    <version>1.2.4</version>
+    <!-- only if angular2json is used-->
 </dependency>
 ```          
            
@@ -50,6 +100,111 @@ Here is the simplest generator configurator:
     tsGenerator.generate(javaPackageSet, Paths.get("../target/ts-code"));
 ```
 ## Examples
+##### Model classes:
+```java
+public class BaseDTO {
+    private int id;
+    @JsonFormat(shape = JsonFormat.Shape.NUMBER)
+    private Date updateTimeStamp;
+}
+
+public class OrderDTO extends BaseDTO {
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd-MM-yyyy hh:mm:ss")
+    private LocalDateTime orderTimestamp;
+}
+```
+
+##### Spring REST controller:
+```java
+@Controller
+@RequestMapping("api/order")
+public class OrderCtrl {
+
+    @PostMapping(consumes = {"application/json"}, produces = {"application/json"})
+    @ResponseBody
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderDTO createOrder(@RequestBody OrderDTO entity) {
+        return entity;
+    }
+
+    @RequestMapping(path = "/{id}", method = RequestMethod.GET, produces = {"application/json"})
+    @ResponseBody
+    public OrderDTO getOrder(@PathVariable int id) {
+        return new OrderDTO();
+    }
+
+}
+```
+#### Output
+##### Typescript model class:
+```typescript
+
+export interface Base {
+    id: number;
+    updateTimeStamp: number;
+}
+
+
+export interface Order extends Base {
+    /**
+     *    pattern : dd-MM-yyyy hh:mm:ss
+     */
+    orderTimestamp: string;
+}
+```
+
+##### Observable based service:
+```typescript
+@Injectable()
+export class OrderService {
+    httpService: HttpClient;
+
+
+    public constructor(httpService: HttpClient) {
+        this.httpService = httpService;
+    }
+
+    public createOrder(entity: Order): Observable<Order> {
+        let headers = new HttpHeaders().set('Content-type', 'application/json');
+        return this.httpService.post<Order>('api/order', entity, {headers});
+    }
+
+    public getOrder(id: number): Observable<Order> {
+        return this.httpService.get<Order>('api/order/' + id + '');
+    }
+    
+}
+```
+
+##### Promise based service:
+```typescript
+export class OrderService {
+    baseURL: URL;
+
+
+    public constructor(baseURL: URL = new URL(window.document.URL)) {
+        this.baseURL = baseURL;
+    }
+
+    public createOrder(entity: Order): Promise<Order> {
+        const url = new URL('/api/order', this.baseURL);
+
+        return fetch(url.toString(), {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(entity)
+        }).then(res => res.json());
+    }
+
+    public getOrder(id: number): Promise<Order> {
+        const url = new URL('/api/order/' + id + '', this.baseURL);
+
+        return fetch(url.toString(), {method: 'GET'}).then(res => res.json());
+    }
+
+}
+```
+
 Module spring-rest2ts-examples contains few model classes and REST controllers, class TsCodeGenerationsTest and ExtendedTsCodeGenerationsTest contains few 
 ready to run configuration examples (they are not unit tests, just examples), each example generates code to directory
 `target/classes/test-webapp/src`, its parent directory `target/classes/test-webapp` contains webpack and npm setup 
@@ -61,29 +216,6 @@ due to changed module names. To compile generated TypeScript code just execute f
     
 ```
 or just review generated code in Your favourite IDE which supports TypeScript
-
-# Features
-From model classes there are generated TypeScript interfaces and from REST controllers full working Angular services based on Observable API
-or plain JavaScript services based on Promises API. The main idea is that Spring annotations describing REST endpoints have enough information 
-to compose HTTP request and call REST endpoints so TypeScript code could be automatically generated. Code created by typescript generator reduces the amount 
-of handwritten code on the frontend and gives type-safe API to the backend, changes in URL path are hidden, in case of REST endpoint refactoring, 
-generated code will reflect these changes which will avoid compile-time error in the web app which reduces time on testing
-
-### Supported features:
-   + Java Beans convention for data model mapping
-   + FasterXML/Jackson annotations for data model mapping
-   + Custom type Mappings
-   + Java collections mapped into TS arrays     
-   + Java Map mapped into TS object
-   + Java packages to module conversion
-   + Java enums mapped as TS enums or union types   
-   + Inheritance mapping    
-   + Name mappings
-   + Imports between generated TS modules 
-   + Spring REST annotations based on which TS services are generated
-   + TS services for Angular framework
-   + TS services for ReactJS framework   
-   + Java class filtering for TS code generation   
    
 # Basic Configuration
 ## Java Classes filtering 
@@ -145,6 +277,108 @@ There are supported following Spring annotations:
    + PathVariable
    + RequestParam
    + RequestBody
+## Support for spring data in Spring REST controllers - since ver 1.2.2 
+Parameters with type 'Pageable' from spring data, now are supported by adding extension to spring converter:
+```java
+    restClassesConverter.getConversionExtensionList().add(new SpringDataRestConversionExtension());
+```
+Data from pageable are sent to server and server response with Page object which contains Pageable, fields which can be set
+on client side are not readonly, namely:
+```typo3_typoscript
+export interface Pageable {
+    pageNumber: number;
+    pageSize: number;
+    sort?: Sort;
+    readonly paged?: boolean;
+    readonly offset?: number;
+    readonly unpaged?: boolean;
+}
+```
+before REST method call in Pageable object pageNumber and pageSize must be set and optionally sort. 
+Others fields are calculated on the server and sent back to client in Page object
+
+If parameter with type `Pageable` is marked with annotation `@PageableDefault`, parameter in TypeScript is optional 
+
+## JaX-RS REST controllers converter - since ver 1.2.4
+Since version 1.2.4 there is provided `JaxRsRestToTsConverter` which converts JAX-RS controllers into TypeScript services. 
+It supports following JAX-RS annotations:
+   + @GET
+   + @POST
+   + @PUT
+   + @DELETE
+   + @PATCH 
+   + @Path 
+   + @Produces 
+   + @Consumes 
+   + @PathParam 
+   + @DefaultValue 
+   
+`JaxRsRestToTsConverter` converter can be used with existing implementation generators `Angular4ImplementationGenerator`
+and `FetchBasedImplementationGenerator` so code could be generated for Angular as well as for frameworks where Promises are used. 
+`JaxRsRestToTsConverter` usage example:
+```java
+    ClassNameMapper classNameMapper = new SubstringClassNameMapper("ResourceImpl", "Service");
+    JaxRsRestToTsConverter jaxRsRestToTsConverter = new JaxRsRestToTsConverter(new Angular4ImplementationGenerator(), classNameMapper);
+    tsGenerator.setRestClassesConverter(jaxRsRestToTsConverter);
+``` 
+Class `JaxRsGenerationTest` contains examples how to generate TypeScript code from JAX-RS REST endpoints     
+
+## Java model classes to angular2-json-api  converter - since ver 1.2.4
+
+[angular2-jsonapi](https://github.com/ghidoz/angular2-jsonapi) is an TypeScript
+library which converts in web application incoming JSON into classes and classes into JSON.
+Given advantage is that TypeScript interfaces doesn't exists in runtime in opposite to classes but to use classes, 
+conversion is required which is done by `angular2-jsonapi` library, to enable this conversions some TypeScript
+decorators are required on generated TypeScript model classes. There is provided java model classes converter 
+`ModelClassesToTsAngular2JsonApiConverter` which adds following TypeScript decorators
+   + JsonApiModelConfig - class level decorator
+   + Attribute - set for simple fields
+   + HasMany - set for collections
+   + BelongsTo - set for fields with type which is model class 
+
+First TypeScript class in the inheritance root has set base class to TypeScript `JsonApiModel` 
+as it is required by `angular2-jsonapi` library
+
+`JsonApiModelConfig` decorator  has parameter `type` which is type name, this field is generated
+from TypeScript class name (name.toLowerCase()+"s") or is taken from Java annotation `JsonApiModelConfig`. To customize 
+type name, Java model class must be annotated with `JsonApiModelConfig` annotation which is provided by module
+```xml
+    <dependency>
+        <groupId>com.blue-veery</groupId>
+        <artifactId>spring-rest2ts-angular2json-api</artifactId>
+        <version>1.2.4</version>
+    </dependency>
+```
+which needs to be included in Java project. 
+Simple configuration:
+```java
+//set model class converter
+    JacksonObjectMapper jacksonObjectMapper = new JacksonObjectMapper();
+    jacksonObjectMapper.setFieldsVisibility(JsonAutoDetect.Visibility.ANY);
+    ModelClassesToTsAngular2JsonApiConverter modelClassesConverter = new ModelClassesToTsAngular2JsonApiConverter(jacksonObjectMapper);
+    tsGenerator.setModelClassesConverter(modelClassesConverter);
+```
+`ModelClassesToTsAngular2JsonApiConverter` has also ability to generate model variable
+which is a mapping from type name to TypeScript class, this mapping is required by `angular2-jsonapi` configuration object.
+To have such config generated, generator configuration needs to create such variable, 
+```java
+    ModelClassesToTsAngular2JsonApiConverter modelClassesConverter = new ModelClassesToTsAngular2JsonApiConverter(jacksonObjectMapper);
+    //models variable is optional, if not set it will not be generated, module selection is up to user decision
+    JavaPackageToTsModuleConverter javaPackageToTsModuleConverter = tsGenerator.getJavaPackageToTsModuleConverter();
+    //there is selected TypeScript module where there will be generated class for ManufacturerDTO.class
+    TSModule tsModuleForModelsVariable = javaPackageToTsModuleConverter.getTsModule(ManufacturerDTO.class);
+    JavaPackageToTsModuleConverter javaPackageToTsModuleConverter = tsGenerator.getJavaPackageToTsModuleConverter();
+    TSModule tsModuleForModelsVariable = javaPackageToTsModuleConverter.getTsModule(ManufacturerDTO.class);
+    modelClassesConverter.createModelsVariable("models", tsModuleForModelsVariable);
+    tsGenerator.setModelClassesConverter(modelClassesConverter);
+```
+Configuration examples are in class Angular2JsonApiTest
+
+<b style="color:red">This converter is an experimental version, generated code could 
+contains some inconsistencies since we weren't able to find rules 
+how to apply angular2-jsonapi decorators to fields, only examples,
+base on which incorrect conclusions could be made!</b>
+   
 ## Response content conversion
  + If REST endpoint produces JSON generated service method returns Observable or `Promise<<Mapped java type>>`
  + If REST endpoint doesn't produce response it should return response code 204(no content) 
@@ -243,7 +477,8 @@ which marks types as nullable if
   + field or method parameter type is wrapped in Java `java.util.Optional`
   + field or method parameter is marked with annotation `javax.annotation.Nullable`
   + field or method parameter has type which is Java wrapper for primitive types
-Marks mean that filed type is union of original field type and null; 
+
+Marks mean that field type is union of original field type and null; 
  
 `DefaultNullableTypesStrategy` has settings which allows to configure which of above option use, by default all they are used
 ```java
@@ -259,6 +494,13 @@ which adds comments to TypeScript types based on swagger 2.0 `io.swagger.oas.ann
 ```java
     restClassesConverter.getConversionListener().getConversionListenerSet().add(new SwaggerConversionListener());
 ```
+## TypeScript code formatting
+Generated TypeScript code is not formatted. Code formatting from project to project
+could have totally different requirements and it is suggested to use dedicated formatting library 
+for this purpose like:
+  + [prettier.io](https://prettier.io/docs/en/index.html) 
+  + [typescript-formatter](https://github.com/vvakame/typescript-formatter) 
+    
 
 ## Java compiler setup
 Java compiler by default optimizes methods parameters names, to have readable parameters names in Typescript at least for 
@@ -280,8 +522,8 @@ REST controllers modules this optimization should be switched off
 
 ## Some special cases
 ### Model class getter and setter types differs
-In most cases such situation is just a bug but there could be a situations in which this required to handle this TypeScript filed
-is an union of getter and setter type, in this order. Special case of this situation is when getter or setter is missing.
+In most cases such situation is just a bug but there could be a situations in which this is required to handle TypeScript field
+as an union of getter and setter type, in this order. Special case of this situation is when getter or setter is missing.
 For missing setter field in TypeScript it is marked as readonly. For missing getter (for example we send password but do not read them from server)
 TypeScript field is union of `undefined | <setter type>` because after read from server such fields will have value of undefined
 
@@ -290,8 +532,15 @@ Java allows for overloaded methods what is not supported by TypeScript/JavaScrip
 in REST controller, generated method names in TypeScript are changed by appending in first round HTTP methods to TypeScript method name 
 if they differ, if not URL path is appended splitted on `/` and joined with `_`
 
+### Angular compilation issue for ambient modules d.ts
+Angular for modules with typings, reports an error : `Module not found: Error: Can't resolve <module path>` 
+We think that it is reported bug: https://github.com/angular/angular-cli/issues/4874 tsc compilation for generated modules 
+works fine. To overcome this problem generator by default, generates only normal modules `*.ts`. To generate ambient modules
+ following option must be set:
+```java
+Rest2tsGenerator.generateAmbientModules = true; 
+``` 
+
 ## Unsupported mappings, coming soon...
-  + multipart mapping `RequestPart`
-  + spring data Pageable and Page
-  + java generic types    
+  + multipart mapping `RequestPart`     
  
